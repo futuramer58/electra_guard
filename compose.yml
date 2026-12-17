@@ -1,0 +1,27 @@
+services:
+  guard:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1200m
+    cpus: 1
+    ports: ["127.0.0.1:8700:8700"]
+    environment:
+      GUARD_TOKEN: ${GUARD_TOKEN:?Set internal token}
+      WEB_RISK_KEY: ${WEB_RISK_KEY:?Set Google Web Risk key}
+      DENY_DOMAINS: ${DENY_DOMAINS:-}
+    depends_on: [clamav]
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    mem_limit: 4g
+    cpus: 1
+    volumes:
+      - signatures:/var/lib/clamav
+      - ./limits.conf:/etc/clamav/electra-limits.conf:ro
+    platform: linux/amd64
+    entrypoint: ["sh","-ec","(grep -q StreamMaxLength.132M /etc/clamav/clamd.conf || cat /etc/clamav/electra-limits.conf >> /etc/clamav/clamd.conf) && exec /init"]
+volumes:
+  signatures:
