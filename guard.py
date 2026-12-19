@@ -13,7 +13,8 @@ from pathlib import PurePosixPath
 from urllib.parse import urlsplit, unquote
 
 import httpx
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+import wallet
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request, Response
 from PIL import Image, ImageOps
 from pypdf import PdfReader
 from pydantic import BaseModel, Field
@@ -38,7 +39,9 @@ def authorize(authorization: str = Header("")):
         raise HTTPException(403)
 
 
-app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(authorize)])
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, dependencies=[Depends(authorize)], lifespan=wallet.lifespan)
+app.include_router(wallet.router)
+media = APIRouter()
 
 
 def check(condition, detail="Unsupported or unsafe file"):
@@ -179,7 +182,7 @@ def inspect_file(data, name, purpose):
     return ("standard" if ext == "txt" else "deep"), data
 
 
-@app.post("/scan")
+@media.post("/scan")
 async def scan(request: Request, name: str, purpose: str):
     check(purpose in CAP)
     async with gate:
@@ -211,7 +214,7 @@ class Link(BaseModel):
     refresh: bool = False
 
 
-@app.post("/link")
+@media.post("/link")
 async def link(info: Link):
     try:
         url = urlsplit(info.url)
@@ -295,3 +298,7 @@ async def link(info: Link):
                 cache.clear()
             cache[key] = time.monotonic() + 180
     return {"host": host, "scope": "host" if private else "url", "external": True}
+
+
+if os.getenv("WALLET_ONLY") != "1":
+    app.include_router(media)

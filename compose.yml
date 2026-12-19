@@ -11,6 +11,10 @@ services:
     environment:
       GUARD_TOKEN: ${GUARD_TOKEN:?Set internal token}
       WEB_RISK_KEY: ${WEB_RISK_KEY:?Set Google Web Risk key}
+      WALLET_ENABLED: ${WALLET_ENABLED:-0}
+      WALLET_GOPLUS_RPM: "${WALLET_GOPLUS_RPM:-95}"
+      WALLET_GOPLUS_EVENTS: "${WALLET_GOPLUS_EVENTS-login,create_deal}"
+      WALLET_GOPLUS: ${WALLET_GOPLUS:-0}
       DENY_DOMAINS: ${DENY_DOMAINS:-}
     depends_on: [clamav]
   clamav:

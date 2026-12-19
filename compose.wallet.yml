@@ -1,0 +1,18 @@
+name: electra-wallet
+services:
+  wallet:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 384m
+    cpus: 0.5
+    ports: ["127.0.0.1:8701:8700"]
+    environment:
+      GUARD_TOKEN: ${GUARD_TOKEN:?Set internal token}
+      WALLET_ENABLED: "1"
+      WALLET_ONLY: "1"
+      WALLET_GOPLUS_RPM: "${WALLET_GOPLUS_RPM:-95}"
+      WALLET_GOPLUS_EVENTS: "${WALLET_GOPLUS_EVENTS-login,create_deal}"
+      WALLET_GOPLUS: ${WALLET_GOPLUS:-0}
