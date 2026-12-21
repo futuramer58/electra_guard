@@ -7,6 +7,7 @@ import io
 import os
 import re
 import struct
+import subprocess
 import time
 import zipfile
 from pathlib import PurePosixPath
@@ -99,6 +100,41 @@ def archive(data, ext):
         check(z.testzip() is None)
 
 
+def gif_frames(image):
+    # Bound work before decoding each frame and never keep the whole animation in RAM.
+    dimensions = image.size
+    check(image.width * image.height <= Image.MAX_IMAGE_PIXELS)
+    durations = []
+    for index in range(257):
+        try:
+            image.seek(index)
+        except EOFError:
+            return durations
+        check(index < 256 and image.size == dimensions and image.width * image.height * (index + 1) <= 100_000_000)
+        image.load()
+        durations.append(image.info.get("duration", 0))
+    raise HTTPException(422, "Too many GIF frames")
+
+
+def clean_gif(image, data, purpose):
+    # Preserve frame timing and disposal. Re-encoding hundreds of RGBA frames at
+    # once can exhaust the host. Strip arbitrary extensions and trailing bytes.
+    check(len(data) <= CAP["image"] * MB)
+    durations = gif_frames(image)
+    try:
+        result = subprocess.run(
+            ["gifsicle", "--no-comments", "--no-names", "--no-extensions"],
+            input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=10, env={"PATH": os.environ.get("PATH", os.defpath)},
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise HTTPException(503, "GIF processing unavailable") from None
+    check(result.returncode == 0 and 0 < len(result.stdout) <= min(CAP[purpose], CAP["image"]) * MB)
+    with Image.open(io.BytesIO(result.stdout), formats=["GIF"]) as output:
+        check(output.size == image.size and gif_frames(output) == durations)
+    return "standard", result.stdout
+
+
 def inspect_file(data, name, purpose):
     ext = name.lower().rpartition(".")[2]
     check(0 < len(name) <= 150 and name.isprintable() and not re.search(r"[/\\:]", name) and "." in name)
@@ -106,6 +142,8 @@ def inspect_file(data, name, purpose):
     check(not data.startswith((b"MZ", b"\x7fELF")))
     if ext in IMAGES:
         with Image.open(io.BytesIO(data), formats=[IMAGES[ext]]) as im:
+            if ext == "gif":
+                return clean_gif(im, data, purpose)
             check(im.width * im.height <= Image.MAX_IMAGE_PIXELS and getattr(im, "n_frames", 1) == 1)
             im = ImageOps.exif_transpose(im)
             clean = im.convert("RGB" if ext in ("jpg", "jpeg") else "RGBA")

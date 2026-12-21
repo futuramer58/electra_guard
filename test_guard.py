@@ -104,3 +104,27 @@ def test_local_checks_never_claim_reputation(client, monkeypatch):
     assert client.post("/link", json={"url": "https://bit.ly/x"}).status_code == 422
     response = client.post("/link", json={"url": "https://example.org"})
     assert response.json() == {"host": "example.org", "scope": "unverified", "external": True, "checked": False}
+
+
+def test_gif_delivery_preserves_animation_and_discards_metadata(client, monkeypatch):
+    frames = [Image.new("RGB", (12, 12), color) for color in ("red", "blue", "green")]
+    buf = io.BytesIO()
+    frames[0].save(buf, "GIF", save_all=True, append_images=frames[1:], loop=0,
+                   duration=[80, 120, 60], comment=b"private comment")
+    raw = buf.getvalue() + b"trailing data"
+    tier, clean = guard.inspect_file(raw, "cover.gif", "image")
+    assert tier == "standard" and b"private comment" not in clean and b"trailing data" not in clean
+    with Image.open(io.BytesIO(clean)) as image:
+        assert image.info["loop"] == 0
+        assert guard.gif_frames(image) == [80, 120, 60]
+    monkeypatch.setattr(guard, "antivirus", AsyncMock())
+    assert client.post("/scan?purpose=image&name=cover.jpg", content=raw).status_code == 422
+
+
+def test_gif_rejects_excessive_frames():
+    frames = [Image.new("RGB", (2, 2), color) for color in ("red", "blue")]
+    buf = io.BytesIO()
+    frames[0].save(buf, "GIF", save_all=True, append_images=[frames[i % 2] for i in range(1, 257)])
+    with pytest.raises(guard.HTTPException) as exc:
+        guard.inspect_file(buf.getvalue(), "cover.gif", "image")
+    assert exc.value.status_code == 422
