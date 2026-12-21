@@ -266,6 +266,8 @@ async def link(info: Link):
         not re.search(r"https?://|(?:^|/)(?:redirect|out|away)(?:/|$)", unquote(url.path + "?" + url.query), re.I),
         "Redirect links are restricted",
     )
+    if os.getenv("DEVNET_LOCAL_LINKS") == "1":
+        return {"host": host, "scope": "unverified", "external": True, "checked": False}
     # Never send private share paths, credentials or query parameters to third parties.
     private = bool(
         url.query

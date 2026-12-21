@@ -1,0 +1,34 @@
+name: electra-guard-devnet
+services:
+  guard:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1200m
+    cpus: 1
+    networks: [scanner, clients]
+    environment:
+      GUARD_TOKEN: ${GUARD_TOKEN:?Missing shared devnet token}
+      DEVNET_LOCAL_LINKS: "1"
+      WALLET_ENABLED: "0"
+    depends_on: [clamav]
+  clamav:
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    mem_limit: 4g
+    cpus: 1
+    networks: [scanner]
+    volumes:
+      - signatures:/var/lib/clamav
+      - ./limits.conf:/etc/clamav/electra-limits.conf:ro
+    platform: linux/amd64
+    entrypoint: ["sh","-ec","(grep -q StreamMaxLength.132M /etc/clamav/clamd.conf || cat /etc/clamav/electra-limits.conf >> /etc/clamav/clamd.conf) && exec /init"]
+networks:
+  scanner: {}
+  clients:
+    name: electra-guard-devnet-clients
+    internal: true
+volumes:
+  signatures: {}

@@ -96,3 +96,11 @@ def test_clamd():
     with pytest.raises(guard.HTTPException) as err:
         asyncio.run(guard.antivirus(rb"X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"))
     assert err.value.status_code == 422
+
+
+def test_local_checks_never_claim_reputation(client, monkeypatch):
+    monkeypatch.setenv("DEVNET_LOCAL_LINKS", "1")
+    monkeypatch.delenv("WEB_RISK_KEY", raising=False)
+    assert client.post("/link", json={"url": "https://bit.ly/x"}).status_code == 422
+    response = client.post("/link", json={"url": "https://example.org"})
+    assert response.json() == {"host": "example.org", "scope": "unverified", "external": True, "checked": False}
