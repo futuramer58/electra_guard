@@ -2,6 +2,8 @@ name: electra-guard-devnet
 services:
   guard:
     build: .
+    # Allow six uploads plus connection headroom. guard.py still scans one body at a time.
+    command: ["uvicorn","guard:app","--host","0.0.0.0","--port","8700","--no-access-log","--limit-concurrency","10"]
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
